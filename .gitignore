@@ -1,0 +1,6 @@
+lua-resty-paymos-*/
+*.tar.gz
+*.opm
+resty_cli_temp/
+.opmrc
+.DS_Store

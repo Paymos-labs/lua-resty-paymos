@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-opm-build:
+    runs-on: ubuntu-latest
+    container:
+      image: openresty/openresty:1.27.1.2-alpine-fat
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify LuaJIT bytecode compilation
+        run: |
+          for f in $(find lib -name '*.lua' | sort); do
+            echo "Compiling $f"
+            /usr/local/openresty/luajit/bin/luajit -b "$f" /dev/null
+          done
+
+      - name: Run OpenResty test suite (with ngx.shared.DICT)
+        run: |
+          resty --shdict="paymos_dedup 2m" -I lib t/test_paymos.lua
+
+      - name: Run standalone LuaJIT test suite (pure LuaJIT fallback)
+        run: |
+          LUA_PATH="lib/?.lua;;" /usr/local/openresty/luajit/bin/luajit t/test_paymos.lua
+
+      - name: Verify OPM package build
+        run: |
+          TMP_HOME="$(mktemp -d)"
+          cat > "$TMP_HOME/.opmrc" <<'EOF'
+          github_account=Paymos-labs
+          EOF
+          HOME="$TMP_HOME" opm build
+          test -f lua-resty-paymos-1.0.0.tar.gz
+          tar -tzf lua-resty-paymos-1.0.0.tar.gz | grep -q 'lua-resty-paymos-1.0.0/dist.ini'
+          tar -tzf lua-resty-paymos-1.0.0.tar.gz | grep -q 'lua-resty-paymos-1.0.0/README.md'
+          tar -tzf lua-resty-paymos-1.0.0.tar.gz | grep -q 'lua-resty-paymos-1.0.0/lib/resty/paymos.lua'
+          rm -rf lua-resty-paymos-1.0.0 lua-resty-paymos-1.0.0.tar.gz "$TMP_HOME"
